@@ -3,6 +3,7 @@ import 'package:diacritic/diacritic.dart';
 class SituationVersion {
   final int versionId;
   final String versionTitle;
+  final String? warningNotes;
   final String? imageUrl;
   final String? titleRoot;
 
@@ -10,6 +11,7 @@ class SituationVersion {
     required this.versionId,
     required this.versionTitle,
     this.imageUrl,
+    this.warningNotes,
     this.titleRoot,
   });
 
@@ -20,6 +22,7 @@ class SituationVersion {
     return SituationVersion(
       versionId: json['version_id'],
       versionTitle: json['version_title'] ?? "",
+      warningNotes: json['warning_notes'],
       imageUrl: json['image_url'],
       titleRoot: rootData != null ? rootData['title'] : null,
     );
