@@ -4,6 +4,7 @@ class SituationVersion {
   final int versionId;
   final String versionTitle;
   final String? warningNotes;
+  final String? immediateActions;
   final String? imageUrl;
   final String? titleRoot;
 
@@ -12,6 +13,7 @@ class SituationVersion {
     required this.versionTitle,
     this.imageUrl,
     this.warningNotes,
+    this.immediateActions,
     this.titleRoot,
   });
 
@@ -23,6 +25,7 @@ class SituationVersion {
       versionId: json['version_id'],
       versionTitle: json['version_title'] ?? "",
       warningNotes: json['warning_notes'],
+      immediateActions: json['immediate_actions'],
       imageUrl: json['image_url'],
       titleRoot: rootData != null ? rootData['title'] : null,
     );

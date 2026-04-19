@@ -19,7 +19,6 @@ class _InstructionScreenState extends State<InstructionScreen> {
   @override
   void initState() {
     super.initState();
-    // Tải danh sách các bước sơ cứu dựa trên version_id
     _stepsFuture = _fetchSteps();
   }
 
@@ -38,10 +37,8 @@ class _InstructionScreenState extends State<InstructionScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FEFF),
       appBar: AppBar(
-        title: Text(
-          widget.situation.versionTitle,
-          style: const TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.bold),
-        ),
+        title: Text(widget.situation.versionTitle,
+            style: const TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
         elevation: 0.5,
         iconTheme: const IconThemeData(color: Colors.black),
@@ -50,44 +47,30 @@ class _InstructionScreenState extends State<InstructionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. Media Header (Video/Animation placeholder)
             _buildMediaHeader(),
 
-            // 2. Section: NÊN (Các bước sơ cứu)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 10, 20, 10),
-              child: Text(
-                "Các Bước",
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.cyan),
+            // NÚT DANH SÁCH DUY NHẤT CHỨA TẤT CẢ CÁC BƯỚC
+            _buildSingleExpansionList(),
+
+            const SizedBox(height: 10),
+
+            // PHẦN NÊN LÀM
+            if (widget.situation.immediateActions != null && widget.situation.immediateActions!.isNotEmpty)
+              _buildInfoBox(
+                title: "Nên làm",
+                content: widget.situation.immediateActions!,
+                color: Colors.cyan,
+                icon: Icons.check_circle_outline,
               ),
-            ),
 
-            FutureBuilder<List<SituationStep>>(
-              future: _stepsFuture,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: Padding(
-                    padding: EdgeInsets.all(20.0),
-                    child: CircularProgressIndicator(),
-                  ));
-                }
-
-                final steps = snapshot.data ?? [];
-                if (steps.isEmpty) return const SizedBox.shrink();
-
-                return ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 15),
-                  itemCount: steps.length,
-                  itemBuilder: (context, index) => _buildStepItem(steps[index]),
-                );
-              },
-            ),
-
-            // 3. Section: KHÔNG NÊN (Cảnh báo từ warning_notes)
+            // PHẦN KHÔNG NÊN
             if (widget.situation.warningNotes != null && widget.situation.warningNotes!.isNotEmpty)
-              _buildWarningSection(widget.situation.warningNotes!),
+              _buildInfoBox(
+                title: "Không nên",
+                content: widget.situation.warningNotes!,
+                color: Colors.redAccent,
+                icon: Icons.block_flipped,
+              ),
 
             const SizedBox(height: 40),
           ],
@@ -96,7 +79,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
     );
   }
 
-  // Header chứa hình ảnh minh họa hoặc nút Play Video
+  // Widget hiển thị Media
   Widget _buildMediaHeader() {
     return Container(
       height: 220,
@@ -113,99 +96,110 @@ class _InstructionScreenState extends State<InstructionScreen> {
           if (widget.situation.imageUrl != null)
             ClipRRect(
               borderRadius: BorderRadius.circular(20),
-              child: Image.network(
-                widget.situation.imageUrl!,
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-                errorBuilder: (context, error, stackTrace) =>
-                const Center(child: Icon(Icons.broken_image, size: 50, color: Colors.grey)),
-              ),
+              child: Image.network(widget.situation.imageUrl!,
+                  fit: BoxFit.cover, width: double.infinity, height: double.infinity),
             ),
-          // Nút Play giả lập
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: const BoxDecoration(color: Colors.black26, shape: BoxShape.circle),
-            child: const Icon(Icons.play_arrow_rounded, size: 50, color: Colors.white),
+          const Icon(Icons.play_circle_fill, size: 60, color: Colors.white70),
+        ],
+      ),
+    );
+  }
+
+  // NÚT DANH SÁCH DUY NHẤT
+  Widget _buildSingleExpansionList() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 15),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: Colors.cyan.withOpacity(0.3)),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 5)],
+        ),
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            leading: const Icon(Icons.format_list_bulleted_rounded, color: Colors.cyan),
+            title: const Text(
+              "Quy trình thực hiện chi tiết",
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black87),
+            ),
+            children: [
+              FutureBuilder<List<SituationStep>>(
+                future: _stepsFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.all(20.0),
+                      child: CircularProgressIndicator(),
+                    );
+                  }
+                  final steps = snapshot.data ?? [];
+                  if (steps.isEmpty) return const SizedBox.shrink();
+
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(15, 0, 15, 15),
+                    child: Column(
+                      children: steps.map((step) => _buildStepRow(step)).toList(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Hàng hiển thị nội dung từng bước bên trong nút danh sách
+  Widget _buildStepRow(SituationStep step) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "${step.stepOrder}. ",
+            style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.cyan, fontSize: 15),
+          ),
+          Expanded(
+            child: Text(
+              step.stepDescription,
+              style: const TextStyle(fontSize: 15, height: 1.5, color: Colors.black54),
+            ),
           ),
         ],
       ),
     );
   }
 
-  // Widget hiển thị từng bước sơ cứu (Phần NÊN)
-  Widget _buildStepItem(SituationStep step) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 15),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 5, offset: const Offset(0, 2))],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 35,
-              height: 35,
-              decoration: const BoxDecoration(color: Colors.cyan, shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: Text("${step.stepOrder}",
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-            const SizedBox(width: 15),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("BƯỚC ${step.stepOrder}",
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
-                  const SizedBox(height: 4),
-                  Text(
-                    step.stepDescription, // Nội dung chi tiết lấy từ DB
-                    style: const TextStyle(fontSize: 16, height: 1.5, color: Colors.black87),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Widget hiển thị lời khuyên KHÔNG NÊN
-  Widget _buildWarningSection(String notes) {
+  // Widget dùng chung cho NÊN và KHÔNG NÊN
+  Widget _buildInfoBox({required String title, required String content, required Color color, required IconData icon}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            "Không nên",
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.redAccent),
+          Padding(
+            padding: const EdgeInsets.only(left: 5, bottom: 8),
+            child: Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
           ),
-          const SizedBox(height: 12),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
-              color: Colors.redAccent.withOpacity(0.05),
+              color: color.withOpacity(0.05),
               borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: Colors.redAccent.withOpacity(0.15)),
+              border: Border.all(color: color.withOpacity(0.2)),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.block_flipped, color: Colors.redAccent, size: 28),
-                const SizedBox(width: 15),
+                Icon(icon, color: color, size: 24),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    notes,
-                    style: const TextStyle(fontSize: 16, height: 1.6, color: Colors.black87, fontWeight: FontWeight.w500),
-                  ),
+                  child: Text(content, style: const TextStyle(fontSize: 15, height: 1.5, color: Colors.black87)),
                 ),
               ],
             ),
