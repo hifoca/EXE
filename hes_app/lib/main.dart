@@ -6,6 +6,7 @@ import 'package:hes_app/config/supabase_config.dart';
 import 'package:hes_app/config/theme.dart';
 import 'package:hes_app/config/routes.dart';
 import 'package:hes_app/provider/auth_provider.dart';
+import 'package:hes_app/provider/ai_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +24,7 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => AIProvider()),
       ],
       child: const MyApp(),
     ),
@@ -38,7 +40,6 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'HES App',
       theme: AppTheme.lightTheme,
-      // Sử dụng routes từ AppRoutes
       initialRoute: AppRoutes.onboarding,
       routes: AppRoutes.routes,
     );
