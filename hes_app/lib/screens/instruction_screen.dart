@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:video_player/video_player.dart';
 import 'package:hes_app/models/situation_version.dart';
 import 'package:hes_app/models/situation_step.dart';
+import 'package:flutter/services.dart';
 
 class InstructionScreen extends StatefulWidget {
   final SituationVersion situation;
@@ -16,10 +18,28 @@ class _InstructionScreenState extends State<InstructionScreen> {
   final _supabase = Supabase.instance.client;
   late Future<List<SituationStep>> _stepsFuture;
 
+  VideoPlayerController? _videoController;
+
   @override
   void initState() {
     super.initState();
     _stepsFuture = _fetchSteps();
+
+    if (widget.situation.videoUrl != null) {
+      _videoController = VideoPlayerController.networkUrl(
+        Uri.parse(widget.situation.videoUrl!),
+      )
+        ..initialize().then((_) {
+          setState(() {});
+          _videoController!.play(); // ✅ auto play
+        });
+    }
+  }
+
+  @override
+  void dispose() {
+    _videoController?.dispose();
+    super.dispose();
   }
 
   Future<List<SituationStep>> _fetchSteps() async {
@@ -34,28 +54,32 @@ class _InstructionScreenState extends State<InstructionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final w = MediaQuery.of(context).size.width;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FEFF),
       appBar: AppBar(
-        title: Text(widget.situation.versionTitle,
-            style: const TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.bold)),
+        title: Text(
+          widget.situation.versionTitle,
+          style: TextStyle(
+            color: Colors.black,
+            fontSize: w * 0.045,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         backgroundColor: Colors.white,
         elevation: 0.5,
         iconTheme: const IconThemeData(color: Colors.black),
       ),
       body: SingleChildScrollView(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildMediaHeader(),
-
-            // NÚT DANH SÁCH DUY NHẤT CHỨA TẤT CẢ CÁC BƯỚC
+            _buildMediaHeader(w),
             _buildSingleExpansionList(),
-
             const SizedBox(height: 10),
 
-            // PHẦN NÊN LÀM
-            if (widget.situation.immediateActions != null && widget.situation.immediateActions!.isNotEmpty)
+            if (widget.situation.immediateActions != null &&
+                widget.situation.immediateActions!.isNotEmpty)
               _buildInfoBox(
                 title: "Nên làm",
                 content: widget.situation.immediateActions!,
@@ -63,13 +87,13 @@ class _InstructionScreenState extends State<InstructionScreen> {
                 icon: Icons.check_circle_outline,
               ),
 
-            // PHẦN KHÔNG NÊN
-            if (widget.situation.warningNotes != null && widget.situation.warningNotes!.isNotEmpty)
+            if (widget.situation.warningNotes != null &&
+                widget.situation.warningNotes!.isNotEmpty)
               _buildInfoBox(
                 title: "Không nên",
                 content: widget.situation.warningNotes!,
                 color: Colors.redAccent,
-                icon: Icons.block_flipped,
+                icon: Icons.block,
               ),
 
             const SizedBox(height: 40),
@@ -79,133 +103,471 @@ class _InstructionScreenState extends State<InstructionScreen> {
     );
   }
 
-  // Widget hiển thị Media
-  Widget _buildMediaHeader() {
+  // ================= VIDEO / IMAGE =================
+  Widget _buildMediaHeader(double w) {
     return Container(
-      height: 220,
+      height: w * 0.55,
       width: double.infinity,
-      margin: const EdgeInsets.all(15),
+      margin: EdgeInsets.all(w * 0.04),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)],
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(w * 0.04),
       ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (widget.situation.imageUrl != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Image.network(widget.situation.imageUrl!,
-                  fit: BoxFit.cover, width: double.infinity, height: double.infinity),
-            ),
-          const Icon(Icons.play_circle_fill, size: 60, color: Colors.white70),
-        ],
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(w * 0.04),
+        child: _videoController != null &&
+            _videoController!.value.isInitialized
+            ? _InlineVideoPlayer(
+          controller: _videoController!,
+          width: w,
+        )
+            : widget.situation.imageUrl != null
+            ? Image.network(widget.situation.imageUrl!,
+            fit: BoxFit.cover)
+            : const Center(child: Icon(Icons.image)),
       ),
     );
   }
 
-  // NÚT DANH SÁCH DUY NHẤT
+  // ================= FULLSCREEN =================
   Widget _buildSingleExpansionList() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: Colors.cyan.withOpacity(0.3)),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 5)],
-        ),
-        child: Theme(
-          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-          child: ExpansionTile(
-            leading: const Icon(Icons.format_list_bulleted_rounded, color: Colors.cyan),
-            title: const Text(
-              "Quy trình thực hiện chi tiết",
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black87),
-            ),
-            children: [
-              FutureBuilder<List<SituationStep>>(
-                future: _stepsFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Padding(
-                      padding: EdgeInsets.all(20.0),
-                      child: CircularProgressIndicator(),
-                    );
-                  }
-                  final steps = snapshot.data ?? [];
-                  if (steps.isEmpty) return const SizedBox.shrink();
-
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(15, 0, 15, 15),
-                    child: Column(
-                      children: steps.map((step) => _buildStepRow(step)).toList(),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Hàng hiển thị nội dung từng bước bên trong nút danh sách
-  Widget _buildStepRow(SituationStep step) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: ExpansionTile(
+        title: const Text("Quy trình thực hiện chi tiết"),
         children: [
-          Text(
-            "${step.stepOrder}. ",
-            style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.cyan, fontSize: 15),
-          ),
-          Expanded(
-            child: Text(
-              step.stepDescription,
-              style: const TextStyle(fontSize: 15, height: 1.5, color: Colors.black54),
-            ),
-          ),
+          FutureBuilder<List<SituationStep>>(
+            future: _stepsFuture,
+            builder: (context, snapshot) {
+              final steps = snapshot.data ?? [];
+              return Column(
+                children: steps.map((s) => _buildStepRow(s)).toList(),
+              );
+            },
+          )
         ],
       ),
     );
   }
 
-  // Widget dùng chung cho NÊN và KHÔNG NÊN
-  Widget _buildInfoBox({required String title, required String content, required Color color, required IconData icon}) {
+  Widget _buildStepRow(SituationStep step) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.all(10),
+      child: Row(
         children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 5, bottom: 8),
-            child: Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
-          ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.05),
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: color.withOpacity(0.2)),
+          Text("${step.stepOrder}. "),
+          Expanded(child: Text(step.stepDescription)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoBox(
+      {required String title,
+        required String content,
+        required Color color,
+        required IconData icon}) {
+    return Padding(
+      padding: const EdgeInsets.all(15),
+      child: Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: color),
+            const SizedBox(width: 10),
+            Expanded(child: Text(content)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ================= FULL SCREEN PAGE =================
+class FullScreenVideo extends StatefulWidget {
+  final VideoPlayerController controller;
+
+  const FullScreenVideo({super.key, required this.controller});
+
+  @override
+  State<FullScreenVideo> createState() => _FullScreenVideoState();
+}
+
+class _FullScreenVideoState extends State<FullScreenVideo> {
+  bool _showControls = true;
+  bool _isMuted = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // xoay ngang
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+
+    _hideControls();
+  }
+
+  @override
+  void dispose() {
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+    ]);
+
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+
+    super.dispose();
+  }
+
+  void _hideControls() {
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted) {
+        setState(() {
+          _showControls = false;
+        });
+      }
+    });
+  }
+
+  void _toggleControls() {
+    setState(() {
+      _showControls = !_showControls;
+    });
+    if (_showControls) _hideControls();
+  }
+
+  void _seekRelative(int seconds) {
+    final controller = widget.controller;
+    final current = controller.value.position;
+    final max = controller.value.duration;
+
+    Duration newPos = current + Duration(seconds: seconds);
+
+    if (newPos > max) newPos = max;
+    if (newPos < Duration.zero) newPos = Duration.zero;
+
+    controller.seekTo(newPos);
+  }
+
+  String _format(Duration d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return "${two(d.inMinutes.remainder(60))}:${two(d.inSeconds.remainder(60))}";
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          // VIDEO
+          Center(
+            child: AspectRatio(
+              aspectRatio: controller.value.aspectRatio,
+              child: VideoPlayer(controller),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(icon, color: color, size: 24),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(content, style: const TextStyle(fontSize: 15, height: 1.5, color: Colors.black87)),
+          ),
+
+          // DOUBLE TAP LEFT (rewind)
+          Positioned.fill(
+            right: MediaQuery.of(context).size.width / 2,
+            child: GestureDetector(
+              onDoubleTap: () => _seekRelative(-10),
+            ),
+          ),
+
+          // DOUBLE TAP RIGHT (forward)
+          Positioned.fill(
+            left: MediaQuery.of(context).size.width / 2,
+            child: GestureDetector(
+              onDoubleTap: () => _seekRelative(10),
+            ),
+          ),
+
+          // TAP show/hide controls
+          GestureDetector(
+            onTap: _toggleControls,
+          ),
+
+          if (_showControls) ...[
+            // play pause center
+            Center(
+              child: IconButton(
+                iconSize: 70,
+                color: Colors.white,
+                icon: Icon(
+                  controller.value.isPlaying
+                      ? Icons.pause_circle
+                      : Icons.play_circle,
                 ),
+                onPressed: () {
+                  setState(() {
+                    controller.value.isPlaying
+                        ? controller.pause()
+                        : controller.play();
+                  });
+                },
+              ),
+            ),
+
+            // bottom bar
+            Positioned(
+              bottom: 10,
+              left: 10,
+              right: 10,
+              child: Column(
+                children: [
+                  VideoProgressIndicator(
+                    controller,
+                    allowScrubbing: true,
+                    colors: VideoProgressColors(
+                      playedColor: Colors.red,
+                      bufferedColor: Colors.white54,
+                      backgroundColor: Colors.white24,
+                    ),
+                  ),
+
+                  const SizedBox(height: 5),
+
+                  Row(
+                    children: [
+                      Text(
+                        "${_format(controller.value.position)} / ${_format(controller.value.duration)}",
+                        style: const TextStyle(color: Colors.white),
+                      ),
+
+                      const Spacer(),
+
+                      // volume
+                      IconButton(
+                        icon: Icon(
+                          _isMuted
+                              ? Icons.volume_off
+                              : Icons.volume_up,
+                          color: Colors.white,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _isMuted = !_isMuted;
+                            controller.setVolume(_isMuted ? 0 : 1);
+                          });
+                        },
+                      ),
+
+                      // exit fullscreen (👉 góc phải dưới giống YouTube)
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.black45,
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                        child: IconButton(
+                          icon: const Icon(Icons.fullscreen_exit,
+                              color: Colors.white),
+                          onPressed: () {
+                            Navigator.pop(context);
+                          },
+                        ),
+                      ),
+                    ],
+                  )
+                ],
+              ),
+            ),
+          ]
+        ],
+      ),
+    );
+  }
+}
+
+
+class _InlineVideoPlayer extends StatefulWidget {
+  final VideoPlayerController controller;
+  final double width;
+
+  const _InlineVideoPlayer({
+    required this.controller,
+    required this.width,
+  });
+
+  @override
+  State<_InlineVideoPlayer> createState() => _InlineVideoPlayerState();
+}
+
+class _InlineVideoPlayerState extends State<_InlineVideoPlayer> {
+  bool _showControls = true;
+  bool _isMuted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _hideControls();
+  }
+
+  void _hideControls() {
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted) {
+        setState(() => _showControls = false);
+      }
+    });
+  }
+
+  void _toggleControls() {
+    setState(() => _showControls = !_showControls);
+    if (_showControls) _hideControls();
+  }
+
+  void _seekRelative(int seconds) {
+    final controller = widget.controller;
+    final current = controller.value.position;
+    final max = controller.value.duration;
+
+    Duration newPos = current + Duration(seconds: seconds);
+
+    if (newPos > max) newPos = max;
+    if (newPos < Duration.zero) newPos = Duration.zero;
+
+    controller.seekTo(newPos);
+  }
+
+  String _format(Duration d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return "${two(d.inMinutes.remainder(60))}:${two(d.inSeconds.remainder(60))}";
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+
+    return Stack(
+      children: [
+        // VIDEO
+        Center(
+          child: AspectRatio(
+            aspectRatio: c.value.aspectRatio,
+            child: VideoPlayer(c),
+          ),
+        ),
+
+        // DOUBLE TAP LEFT
+        Positioned.fill(
+          right: MediaQuery.of(context).size.width / 2,
+          child: GestureDetector(
+            onDoubleTap: () => _seekRelative(-10),
+          ),
+        ),
+
+        // DOUBLE TAP RIGHT
+        Positioned.fill(
+          left: MediaQuery.of(context).size.width / 2,
+          child: GestureDetector(
+            onDoubleTap: () => _seekRelative(10),
+          ),
+        ),
+
+        // TAP SHOW/HIDE
+        GestureDetector(
+          onTap: _toggleControls,
+        ),
+
+        if (_showControls) ...[
+          // PLAY CENTER
+          Center(
+            child: IconButton(
+              iconSize: 60,
+              color: Colors.white,
+              icon: Icon(
+                c.value.isPlaying
+                    ? Icons.pause_circle
+                    : Icons.play_circle,
+              ),
+              onPressed: () {
+                setState(() {
+                  c.value.isPlaying ? c.pause() : c.play();
+                });
+              },
+            ),
+          ),
+
+          // BOTTOM BAR
+          Positioned(
+            bottom: 10,
+            left: 10,
+            right: 10,
+            child: Column(
+              children: [
+                VideoProgressIndicator(
+                  c,
+                  allowScrubbing: true,
+                  colors: VideoProgressColors(
+                    playedColor: Colors.red,
+                    bufferedColor: Colors.white54,
+                    backgroundColor: Colors.white24,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    Text(
+                      "${_format(c.value.position)} / ${_format(c.value.duration)}",
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    const Spacer(),
+
+                    // VOLUME
+                    IconButton(
+                      icon: Icon(
+                        _isMuted
+                            ? Icons.volume_off
+                            : Icons.volume_up,
+                        color: Colors.white,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _isMuted = !_isMuted;
+                          c.setVolume(_isMuted ? 0 : 1);
+                        });
+                      },
+                    ),
+
+                    // FULLSCREEN
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.black45,
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: IconButton(
+                        icon: const Icon(Icons.fullscreen,
+                            color: Colors.white),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => FullScreenVideo(
+                                controller: c,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                )
               ],
             ),
           ),
-        ],
-      ),
+        ]
+      ],
     );
   }
 }

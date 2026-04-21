@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:diacritic/diacritic.dart';
-import 'package:hes_app/config/routes.dart';
 import 'package:hes_app/models/age_groups.dart';
 import 'package:hes_app/models/situation_version.dart';
 import 'package:hes_app/screens/instruction_screen.dart';
-import 'package:hes_app/widgets/map_icon_button.dart'; // Import widget của bạn
+import 'package:hes_app/widgets/map_icon_button.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -31,7 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _situationsFuture = _fetchSituationsByAgeGroup(null);
   }
 
-  // --- LOGIC DATA (Giữ nguyên các hàm fetch dữ liệu) ---
+  // ================= DATA =================
   Future<List<AgeGroup>> _fetchAgeGroups() async {
     final data = await _supabase.from('age_groups').select();
     return (data as List).map((e) => AgeGroup.fromJson(e)).toList();
@@ -39,36 +38,64 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<List<SituationVersion>> _fetchSituationsByAgeGroup(int? ageGroupId) async {
     var query = _supabase.from('situation_versions').select('*, situations(*)');
+
     if (ageGroupId != null) {
-      final pivotData = await _supabase.from('situation_version_age_groups').select('version_id').eq('age_group_id', ageGroupId);
-      List<int> ids = (pivotData as List).map((e) => e['version_id'] as int).toList();
+      final pivotData = await _supabase
+          .from('situation_version_age_groups')
+          .select('version_id')
+          .eq('age_group_id', ageGroupId);
+
+      List<int> ids =
+      (pivotData as List).map((e) => e['version_id'] as int).toList();
+
       if (ids.isEmpty) return [];
+
       query = query.inFilter('version_id', ids);
     }
+
     final data = await query;
-    return (data as List).map((e) => SituationVersion.fromJson(e)).toList();
+    return (data as List)
+        .map((e) => SituationVersion.fromJson(e))
+        .toList();
   }
 
   Future<void> _handleSearch(String query) async {
     if (query.isEmpty) {
-      setState(() { _isListView = false; _selectedAgeGroupId = null; _situationsFuture = _fetchSituationsByAgeGroup(null); });
+      setState(() {
+        _isListView = false;
+        _selectedAgeGroupId = null;
+        _situationsFuture = _fetchSituationsByAgeGroup(null);
+      });
       return;
     }
+
     setState(() {
       _isListView = true;
       _selectedAgeGroupId = null;
-      _situationsFuture = _supabase.from('situation_versions').select('*, situations(*)').then((data) {
-        List<SituationVersion> allItems = (data as List).map((e) => SituationVersion.fromJson(e)).toList();
+
+      _situationsFuture = _supabase
+          .from('situation_versions')
+          .select('*, situations(*)')
+          .then((data) {
+        List<SituationVersion> allItems =
+        (data as List).map((e) => SituationVersion.fromJson(e)).toList();
+
         String cleanQuery = removeDiacritics(query.toLowerCase());
-        return allItems.where((item) => removeDiacritics(item.versionTitle.toLowerCase()).contains(cleanQuery)).toList();
+
+        return allItems.where((item) {
+          return removeDiacritics(item.versionTitle.toLowerCase())
+              .contains(cleanQuery);
+        }).toList();
       });
     });
   }
 
-  // --- GIAO DIỆN ---
-
+  // ================= UI =================
   @override
   Widget build(BuildContext context) {
+    final w = MediaQuery.of(context).size.width;
+    final h = MediaQuery.of(context).size.height;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FEFF),
       body: SafeArea(
@@ -76,22 +103,26 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Header mới kết hợp Thanh tìm kiếm và Widget MapIconButton của bạn
-              _buildHeaderSection(context),
+              _buildHeader(w),
 
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 10, 20, 10),
-                child: Text("Đối tượng", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: w * 0.05),
+                child: Text(
+                  "Đối tượng",
+                  style: TextStyle(
+                      fontSize: w * 0.05, fontWeight: FontWeight.bold),
+                ),
               ),
 
-              // 2. Danh sách icon độ tuổi
-              _buildAgeGroupList(),
+              _buildAgeGroupList(w),
 
-              _buildSectionTitleRow(),
+              _buildSectionTitleRow(w),
 
-              // 3. Hiển thị Grid hoặc List
-              _isListView ? _buildSituationList() : _buildSituationGrid(),
-              const SizedBox(height: 30),
+              _isListView
+                  ? _buildSituationList(w)
+                  : _buildSituationGrid(w),
+
+              SizedBox(height: h * 0.05),
             ],
           ),
         ),
@@ -99,90 +130,122 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // Cải tiến Header để tích hợp MapIconButton một cách tinh tế
-  Widget _buildHeaderSection(BuildContext context) {
+  // ================= HEADER =================
+  Widget _buildHeader(double w) {
     return Padding(
-      padding: const EdgeInsets.all(20.0),
-      child: Column(
+      padding: EdgeInsets.all(w * 0.05),
+      child: Row(
         children: [
-          Row(
-            children: [
-              // Thanh tìm kiếm chiếm phần lớn chiều ngang
-              Expanded(
-                child: Container(
-                  height: 55,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(15),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    onSubmitted: _handleSearch,
-                    decoration: InputDecoration(
-                      hintText: "Tìm kiếm từ khóa sơ cứu...",
-                      prefixIcon: const Icon(Icons.search, color: Colors.cyan),
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 15),
-                    ),
-                  ),
+          Expanded(
+            child: Container(
+              height: w * 0.13,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(w * 0.04),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  )
+                ],
+              ),
+              child: TextField(
+                controller: _searchController,
+                onSubmitted: _handleSearch,
+                decoration: InputDecoration(
+                  hintText: "Tìm kiếm từ khóa sơ cứu...",
+                  prefixIcon: const Icon(Icons.search, color: Colors.cyan),
+                  border: InputBorder.none,
+                  contentPadding:
+                  EdgeInsets.symmetric(vertical: w * 0.04),
                 ),
               ),
-              const SizedBox(width: 15),
-              // Thay thế icon cũ bằng Widget MapIconButton của bạn (thu nhỏ lại một chút để vừa hàng)
-              const SizedBox(
-                width: 60,
-                child: FittedBox(child: MapIconButton()),
-              ),
-            ],
+            ),
+          ),
+          SizedBox(width: w * 0.03),
+          SizedBox(
+            width: w * 0.15,
+            child: const FittedBox(child: MapIconButton()),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildAgeGroupList() {
+  // ================= AGE GROUP =================
+  Widget _buildAgeGroupList(double w) {
     return FutureBuilder<List<AgeGroup>>(
       future: _ageGroupsFuture,
       builder: (context, snapshot) {
-        if (!snapshot.hasData) return const SizedBox(height: 115, child: Center(child: CircularProgressIndicator()));
+        if (!snapshot.hasData) {
+          return SizedBox(
+            height: w * 0.3,
+            child: const Center(child: CircularProgressIndicator()),
+          );
+        }
+
         final groups = snapshot.data!;
+
         return SizedBox(
-          height: 115,
+          height: w * 0.3,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: EdgeInsets.symmetric(horizontal: w * 0.03),
             itemCount: groups.length,
             itemBuilder: (context, index) {
               final group = groups[index];
               final isSelected = _selectedAgeGroupId == group.id;
+
               return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: EdgeInsets.symmetric(horizontal: w * 0.02),
                 child: GestureDetector(
                   onTap: () {
                     setState(() {
                       _selectedAgeGroupId = group.id;
                       _isListView = false;
-                      _situationsFuture = _fetchSituationsByAgeGroup(group.id);
+                      _situationsFuture =
+                          _fetchSituationsByAgeGroup(group.id);
                     });
                   },
                   child: Column(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(3),
+                        padding: EdgeInsets.all(w * 0.01),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          border: Border.all(color: isSelected ? Colors.cyan : Colors.transparent, width: 2),
+                          border: Border.all(
+                            color: isSelected
+                                ? Colors.cyan
+                                : Colors.transparent,
+                            width: 2,
+                          ),
                         ),
                         child: CircleAvatar(
-                          radius: 35,
+                          radius: w * 0.09,
                           backgroundColor: Colors.grey[200],
-                          backgroundImage: group.urlImage != null ? NetworkImage(group.urlImage!) : null,
-                          child: group.urlImage == null ? const Icon(Icons.person, color: Colors.grey) : null,
+                          backgroundImage: group.urlImage != null
+                              ? NetworkImage(group.urlImage!)
+                              : null,
+                          child: group.urlImage == null
+                              ? const Icon(Icons.person,
+                              color: Colors.grey)
+                              : null,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(group.groupName, style: TextStyle(fontSize: 12, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal, color: isSelected ? Colors.cyan : Colors.black87)),
+                      SizedBox(height: w * 0.02),
+                      Text(
+                        group.groupName,
+                        style: TextStyle(
+                          fontSize: w * 0.03,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                          color: isSelected
+                              ? Colors.cyan
+                              : Colors.black87,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -194,21 +257,29 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildSectionTitleRow() {
+  // ================= TITLE =================
+  Widget _buildSectionTitleRow(double w) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10),
+      padding:
+      EdgeInsets.symmetric(horizontal: w * 0.05, vertical: w * 0.02),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(_isListView ? "Tất cả tình huống" : "Tình trạng sơ cứu", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(
+            _isListView ? "Tất cả tình huống" : "Tình trạng sơ cứu",
+            style: TextStyle(
+                fontSize: w * 0.045, fontWeight: FontWeight.bold),
+          ),
           IconButton(
-            icon: Icon(Icons.tune, color: _isListView ? Colors.cyan : Colors.grey),
+            icon: Icon(Icons.tune,
+                color: _isListView ? Colors.cyan : Colors.grey),
             onPressed: () {
               setState(() {
                 _isListView = !_isListView;
-                if(_isListView) {
+                if (_isListView) {
                   _selectedAgeGroupId = null;
-                  _situationsFuture = _fetchSituationsByAgeGroup(null);
+                  _situationsFuture =
+                      _fetchSituationsByAgeGroup(null);
                 }
               });
             },
@@ -218,33 +289,67 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildSituationGrid() {
+  // ================= GRID =================
+  Widget _buildSituationGrid(double w) {
     return FutureBuilder<List<SituationVersion>>(
       future: _situationsFuture,
       builder: (context, snapshot) {
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
         final list = snapshot.data!;
+
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 15, mainAxisSpacing: 15),
+          padding: EdgeInsets.all(w * 0.05),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: w > 600 ? 3 : 2,
+            crossAxisSpacing: w * 0.03,
+            mainAxisSpacing: w * 0.03,
+          ),
           itemCount: list.length,
           itemBuilder: (context, index) {
             final item = list[index];
+
             return GestureDetector(
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => InstructionScreen(situation: item))),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      InstructionScreen(situation: item),
+                ),
+              ),
               child: Container(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(15),
-                  image: DecorationImage(image: NetworkImage(item.imageUrl ?? 'https://via.placeholder.com/150'), fit: BoxFit.cover),
+                  borderRadius: BorderRadius.circular(w * 0.04),
+                  image: DecorationImage(
+                    image: NetworkImage(
+                        item.imageUrl ??
+                            'https://via.placeholder.com/150'),
+                    fit: BoxFit.cover,
+                  ),
                 ),
                 alignment: Alignment.bottomCenter,
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.vertical(bottom: Radius.circular(15))),
-                  child: Text(item.versionTitle, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                  padding: EdgeInsets.all(w * 0.02),
+                  decoration: BoxDecoration(
+                    color: Colors.black45,
+                    borderRadius: BorderRadius.vertical(
+                      bottom: Radius.circular(w * 0.04),
+                    ),
+                  ),
+                  child: Text(
+                    item.versionTitle,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: w * 0.03,
+                    ),
+                  ),
                 ),
               ),
             );
@@ -254,32 +359,58 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildSituationList() {
+  // ================= LIST =================
+  Widget _buildSituationList(double w) {
     return FutureBuilder<List<SituationVersion>>(
       future: _situationsFuture,
       builder: (context, snapshot) {
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
         final list = snapshot.data!;
+
         return ListView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: EdgeInsets.symmetric(horizontal: w * 0.05),
           itemCount: list.length,
           itemBuilder: (context, index) {
             final item = list[index];
+
             return Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.cyan.withOpacity(0.1))),
+              margin: EdgeInsets.only(bottom: w * 0.03),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(w * 0.03),
+                side: BorderSide(
+                  color: Colors.cyan.withOpacity(0.1),
+                ),
+              ),
               child: ListTile(
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => InstructionScreen(situation: item))),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        InstructionScreen(situation: item),
+                  ),
+                ),
                 leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Colors.cyan.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
+                  padding: EdgeInsets.all(w * 0.02),
+                  decoration: BoxDecoration(
+                    color: Colors.cyan.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(w * 0.02),
+                  ),
                   child: const Icon(Icons.healing, color: Colors.cyan),
                 ),
-                title: Text(item.versionTitle, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
-                trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                title: Text(
+                  item.versionTitle,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: w * 0.035,
+                  ),
+                ),
+                trailing:
+                const Icon(Icons.chevron_right, color: Colors.grey),
               ),
             );
           },
