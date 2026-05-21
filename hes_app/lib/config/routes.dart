@@ -5,7 +5,8 @@ import 'package:hes_app/screens/signup_screen.dart';
 import 'package:hes_app/widgets/main_layout.dart';
 import 'package:hes_app/screens/profile_screen.dart';
 import 'package:hes_app/screens/nearby_hospitals_screen.dart';
-import 'package:hes_app/screens/voice_step_screen.dart'; // Thêm màn hình voice
+import 'package:hes_app/screens/voice_step_screen.dart';
+import 'package:hes_app/screens/subscription_screen.dart';
 
 class AppRoutes {
   static const String onboarding = '/onboarding';
@@ -15,6 +16,7 @@ class AppRoutes {
   static const String profile = '/profile';
   static const String hospitals = '/hospitals';
   static const String voiceStep = '/voice-step';
+  static const String subscription = '/subscription-pack'; // Đổi tên route cho đúng ý bạn
 
   static Map<String, WidgetBuilder> get routes => {
     onboarding: (context) => const OnboardingScreen(),
@@ -24,5 +26,6 @@ class AppRoutes {
     profile: (context) => const ProfileScreen(),
     hospitals: (context) => const NearbyHospitalsScreen(),
     voiceStep: (context) => const VoiceStepScreen(),
+    subscription: (context) => const SubscriptionScreen(),
   };
 }

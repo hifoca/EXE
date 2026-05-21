@@ -4,6 +4,7 @@ class SituationStep {
   final int stepOrder;
   final String stepDescription;
   final String? animationUrl;
+  final String? imageUrl;
 
   SituationStep({
     required this.stepId,
@@ -11,6 +12,7 @@ class SituationStep {
     required this.stepOrder,
     required this.stepDescription,
     this.animationUrl,
+    this.imageUrl,
   });
 
   factory SituationStep.fromJson(Map<String, dynamic> json) {
@@ -20,6 +22,7 @@ class SituationStep {
       stepOrder: json['step_order'],
       stepDescription: json['step_description'] ?? json['instruction_text'] ?? '',
       animationUrl: json['animation_url'],
+      imageUrl: json['image_url'],
     );
   }
 }

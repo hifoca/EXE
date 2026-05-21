@@ -23,6 +23,10 @@ dependencies:
   geolocator: ^10.1.0
   video_player: ^2.8.2
 
+
+  speech_to_text: ^7.0.0
+  flutter_tts: ^4.2.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

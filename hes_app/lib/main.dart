@@ -8,6 +8,8 @@ import 'package:hes_app/config/routes.dart';
 import 'package:hes_app/provider/auth_provider.dart';
 import 'package:hes_app/provider/ai_provider.dart';
 import 'package:hes_app/provider/affiliate_provider.dart';
+import 'package:hes_app/provider/subscription_provider.dart';
+import 'package:hes_app/provider/voice_ai_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +29,8 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => AIProvider()),
         ChangeNotifierProvider(create: (_) => AffiliateProvider()),
+        ChangeNotifierProvider(create: (_) => SubscriptionProvider()),
+        ChangeNotifierProvider(create: (_) => VoiceAIProvider()),
       ],
       child: const MyApp(),
     ),
