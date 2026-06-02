@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:hes_app/config/theme.dart';
 import 'package:hes_app/config/routes.dart';
 import 'package:hes_app/provider/ai_provider.dart';
@@ -14,6 +15,13 @@ class AIScreen extends StatefulWidget {
 class _AIScreenState extends State<AIScreen> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    // THEO DÕI: Người dùng mở màn hình Chat AI
+    Posthog().capture(eventName: 'ai_screen_viewed');
+  }
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -38,7 +46,6 @@ class _AIScreenState extends State<AIScreen> {
       color: AppColors.background,
       child: Column(
         children: [
-          // Header phụ của màn Chat
           Container(
             padding: EdgeInsets.symmetric(vertical: screenHeight * 0.015),
             width: double.infinity,
@@ -48,20 +55,35 @@ class _AIScreenState extends State<AIScreen> {
                 BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5),
               ],
             ),
-            child: Center(
-              child: Text(
-                'TRỢ LÝ ẢO HES',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900, 
-                  color: AppColors.primary, 
-                  letterSpacing: 1.2,
-                  fontSize: screenWidth * 0.04,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Center(
+                  child: Text(
+                    'TRỢ LÝ ẢO HES',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900, 
+                      color: AppColors.primary, 
+                      letterSpacing: 1.2,
+                      fontSize: screenWidth * 0.04,
+                    ),
+                  ),
                 ),
-              ),
+                Positioned(
+                  right: 10,
+                  child: IconButton(
+                    icon: const Icon(Icons.delete_sweep_outlined, color: Colors.grey, size: 20),
+                    onPressed: () {
+                      // THEO DÕI: Xóa lịch sử chat
+                      Posthog().capture(eventName: 'ai_history_cleared');
+                      aiProvider.clearChat();
+                    },
+                  ),
+                )
+              ],
             ),
           ),
           
-          // Danh sách tin nhắn
           Expanded(
             child: aiProvider.messages.isEmpty
                 ? _buildEmptyState(screenWidth)
@@ -79,7 +101,6 @@ class _AIScreenState extends State<AIScreen> {
                   ),
           ),
 
-          // Hiệu ứng Loading
           if (aiProvider.isLoading)
             Padding(
               padding: EdgeInsets.symmetric(vertical: screenHeight * 0.01),
@@ -104,7 +125,6 @@ class _AIScreenState extends State<AIScreen> {
               ),
             ),
 
-          // Ô nhập liệu tích hợp Mic
           _buildInputArea(aiProvider, screenWidth, screenHeight),
         ],
       ),
@@ -206,9 +226,12 @@ class _AIScreenState extends State<AIScreen> {
       ),
       child: Row(
         children: [
-          // Nút Mic chuyển sang màn Voice Step
           GestureDetector(
-            onTap: () => Navigator.pushNamed(context, AppRoutes.voiceStep),
+            onTap: () {
+              // THEO DÕI: Nhấn nút Mic từ màn hình Chat
+              Posthog().capture(eventName: 'ai_mic_clicked');
+              Navigator.pushNamed(context, AppRoutes.voiceStep);
+            },
             child: Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(

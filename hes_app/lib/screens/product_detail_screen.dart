@@ -1,15 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:posthog_flutter/posthog_flutter.dart'; // 1. Import PostHog
 import 'package:hes_app/config/theme.dart';
 import 'package:hes_app/models/affiliate_product.dart';
 
-class ProductDetailScreen extends StatelessWidget {
+class ProductDetailScreen extends StatefulWidget {
   final AffiliateProduct product;
 
   const ProductDetailScreen({super.key, required this.product});
 
+  @override
+  State<ProductDetailScreen> createState() => _ProductDetailScreenState();
+}
+
+class _ProductDetailScreenState extends State<ProductDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // 2. THEO DÕI: Người dùng xem chi tiết một sản phẩm cụ thể
+    Posthog().capture(
+      eventName: 'product_details_viewed',
+      properties: {
+        'product_id': widget.product.productId,
+        'product_name': widget.product.productName,
+      },
+    );
+  }
+
   Future<void> _launchURL(BuildContext context, String url) async {
     final Uri uri = Uri.parse(url);
+    
+    // 3. THEO DÕI: Người dùng nhấn vào nút Mua hàng (Chuyển hướng ra ngoài)
+    Posthog().capture(
+      eventName: 'product_buy_clicked',
+      properties: {
+        'product_id': widget.product.productId,
+        'product_name': widget.product.productName,
+        'url': url,
+      },
+    );
+
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -35,7 +65,6 @@ class ProductDetailScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Ảnh sản phẩm lớn
             Container(
               width: double.infinity,
               height: size.height * 0.4,
@@ -45,8 +74,8 @@ class ProductDetailScreen extends StatelessWidget {
                   BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10),
                 ],
               ),
-              child: product.imageUrl != null && product.imageUrl!.isNotEmpty
-                  ? Image.network(product.imageUrl!, fit: BoxFit.contain)
+              child: widget.product.imageUrl != null && widget.product.imageUrl!.isNotEmpty
+                  ? Image.network(widget.product.imageUrl!, fit: BoxFit.contain)
                   : const Icon(Icons.shopping_bag_outlined, size: 100, color: Colors.grey),
             ),
             
@@ -56,7 +85,7 @@ class ProductDetailScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    product.productName,
+                    widget.product.productName,
                     style: TextStyle(
                       fontSize: screenWidth * 0.06,
                       fontWeight: FontWeight.bold,
@@ -70,7 +99,7 @@ class ProductDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    product.description ?? 'Đang cập nhật nội dung mô tả cho sản phẩm này...',
+                    widget.product.description ?? 'Đang cập nhật nội dung mô tả cho sản phẩm này...',
                     style: TextStyle(
                       fontSize: screenWidth * 0.04,
                       color: Colors.grey[700],
@@ -79,9 +108,8 @@ class ProductDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 40),
                   
-                  // Nút hành động với chữ nhỏ và nằm trên 1 dòng
                   ElevatedButton(
-                    onPressed: () => _launchURL(context, product.affiliateLink),
+                    onPressed: () => _launchURL(context, widget.product.affiliateLink),
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size(double.infinity, 54),
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -94,7 +122,7 @@ class ProductDetailScreen extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: screenWidth * 0.038, // Chữ nhỏ lại
+                        fontSize: screenWidth * 0.038,
                         fontWeight: FontWeight.bold,
                       ),
                     ),

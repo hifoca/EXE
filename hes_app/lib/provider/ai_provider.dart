@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:posthog_flutter/posthog_flutter.dart'; // 1. Import PostHog
 import 'package:hes_app/service/ai_service.dart';
 
 class Message {
@@ -24,15 +25,38 @@ class AIProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    final response = await _aiService.sendMessage(text);
+    // 2. THEO DÕI: Người dùng gửi tin nhắn cho AI
+    Posthog().capture(
+      eventName: 'ai_chat_sent',
+      properties: {
+        'message_length': text.length,
+        'chat_history_count': _messages.length,
+      },
+    );
 
-    _messages.add(Message(text: response, isUser: false, time: DateTime.now()));
+    try {
+      final response = await _aiService.sendMessage(text);
+      _messages.add(Message(text: response, isUser: false, time: DateTime.now()));
+      
+      // 3. THEO DÕI: AI phản hồi thành công
+      Posthog().capture(eventName: 'ai_chat_responded');
+      
+    } catch (e) {
+      // THEO DÕI: Lỗi khi chat với AI
+      Posthog().capture(
+        eventName: 'ai_chat_failed',
+        properties: {'error': e.toString()},
+      );
+    }
+
     _isLoading = false;
     notifyListeners();
   }
 
   void clearChat() {
     _messages.clear();
+    // 4. THEO DÕI: Xóa lịch sử chat
+    Posthog().capture(eventName: 'ai_chat_cleared');
     notifyListeners();
   }
 }

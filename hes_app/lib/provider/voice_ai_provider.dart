@@ -3,6 +3,7 @@ import 'package:hes_app/models/situation_version.dart';
 import 'package:hes_app/models/situation_step.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:diacritic/diacritic.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 class VoiceAIProvider extends ChangeNotifier {
   final _supabase = Supabase.instance.client;
@@ -24,12 +25,16 @@ class VoiceAIProvider extends ChangeNotifier {
     _currentStepIndex = 0;
     _steps = [];
     _currentSituation = null;
+    Posthog().capture(eventName: 'voice_ai_reset');
     notifyListeners();
   }
 
   int incrementClick() {
     _nextClickCount++;
-    debugPrint('--- SỐ LẦN BẤM TIẾP THEO: $_nextClickCount ---');
+    Posthog().capture(
+      eventName: 'voice_ai_manual_next_clicked',
+      properties: {'count': _nextClickCount},
+    );
     notifyListeners();
     return _nextClickCount;
   }
@@ -40,65 +45,71 @@ class VoiceAIProvider extends ChangeNotifier {
     _isLoading = true;
     _steps = [];
     _currentSituation = null;
+    _currentStepIndex = 0;
     notifyListeners();
 
+    Posthog().capture(
+      eventName: 'voice_ai_search_query',
+      properties: {'raw_text': query},
+    );
+
     try {
-      // 1. Chuẩn hóa câu nói của người dùng
       String cleanQuery = removeDiacritics(query.toLowerCase()).trim();
-      // Chia thành các từ, giữ lại các từ có nghĩa
-      List<String> queryWords = cleanQuery.split(' ').where((w) => w.length >= 2).toList();
+      final stopWords = {'toi', 'dang', 'lam', 'sao', 'cho', 'cai', 'nay', 'the', 'nao', 'can', 'nhu', 'la', 'voi', 'bi'};
+      List<String> userWords = cleanQuery.split(' ')
+          .where((w) => w.length >= 2 && !stopWords.contains(w))
+          .toList();
 
-      debugPrint('Đang tìm kiếm sâu với từ khóa: $queryWords');
+      if (userWords.isEmpty) userWords = [cleanQuery];
+      String essentialQuery = userWords.join(' ');
 
-      // 2. Lấy dữ liệu tình huống (Bao gồm cả phiên bản và dữ liệu gốc)
       final response = await _supabase
           .from('situation_versions')
-          .select('*, situations(*)');
+          .select('*, situations!inner(*)');
 
-      if (response != null) {
-        List<dynamic> allData = response as List;
+      List<dynamic> allData = response as List;
+      dynamic bestMatch;
+      int maxScore = 0;
+
+      for (var item in allData) {
+        String title = removeDiacritics((item['version_title'] ?? "").toString().toLowerCase());
+        String rootTitle = removeDiacritics((item['situations']['title'] ?? "").toString().toLowerCase());
+        String keywords = removeDiacritics((item['situations']['keywords'] ?? "").toString().toLowerCase());
         
-        dynamic bestMatch;
-        int highestScore = 0;
-
-        for (var item in allData) {
-          String title = removeDiacritics((item['version_title'] ?? "").toString().toLowerCase());
-          String rootTitle = "";
-          String keywords = "";
-          
-          if (item['situations'] != null) {
-            rootTitle = removeDiacritics((item['situations']['title'] ?? "").toString().toLowerCase());
-            keywords = removeDiacritics((item['situations']['keywords'] ?? "").toString().toLowerCase());
-          }
-
-          int score = 0;
-          // Khớp chính xác cụm từ (ví dụ: "bỏng", "ong đốt") được điểm rất cao
-          if (cleanQuery.contains(title) && title.isNotEmpty) score += 20;
-          if (cleanQuery.contains(rootTitle) && rootTitle.isNotEmpty) score += 20;
-          
-          // Kiểm tra từng từ đơn lẻ
-          for (var word in queryWords) {
-            if (title.contains(word) && word.length > 2) score += 5;
-            if (rootTitle.contains(word) && word.length > 2) score += 5;
-            if (keywords.contains(word)) score += 10; // Ưu tiên Keywords trong DB
-          }
-
-          if (score > highestScore) {
-            highestScore = score;
-            bestMatch = item;
-          }
+        int currentScore = 0;
+        if (title.contains(essentialQuery) || rootTitle.contains(essentialQuery) || keywords.contains(essentialQuery)) {
+          currentScore += 100;
         }
-
-        if (bestMatch != null && highestScore > 0) {
-          _currentSituation = SituationVersion.fromJson(bestMatch);
-          debugPrint('ĐÃ KHỚP TÌNH HUỐNG: ${_currentSituation!.versionTitle} (Score: $highestScore)');
-          await fetchSteps(_currentSituation!.versionId);
-        } else {
-          debugPrint('KHÔNG TÌM THẤY TÌNH HUỐNG PHÙ HỢP CHO: $query');
+        for (var word in userWords) {
+          RegExp regex = RegExp('\\b$word\\b', caseSensitive: false);
+          if (regex.hasMatch(title)) currentScore += 40;
+          if (regex.hasMatch(rootTitle)) currentScore += 30;
+          if (regex.hasMatch(keywords)) currentScore += 50;
+        }
+        if (currentScore > maxScore) {
+          maxScore = currentScore;
+          bestMatch = item;
         }
       }
+
+      if (bestMatch != null && maxScore > 0) {
+        _currentSituation = SituationVersion.fromJson(bestMatch);
+        Posthog().capture(
+          eventName: 'voice_ai_match_success',
+          properties: {
+            'situation': _currentSituation!.versionTitle,
+            'score': maxScore,
+          },
+        );
+        await fetchSteps(_currentSituation!.versionId);
+      } else {
+        Posthog().capture(
+          eventName: 'voice_ai_match_failed',
+          properties: {'query': query},
+        );
+      }
     } catch (e) {
-      debugPrint('Error finding situation: $e');
+      debugPrint('Lỗi AI: $e');
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -117,13 +128,21 @@ class VoiceAIProvider extends ChangeNotifier {
       _currentStepIndex = 0;
       notifyListeners();
     } catch (e) {
-      debugPrint('Error fetching steps: $e');
+      debugPrint('Error: $e');
     }
   }
 
   void nextStep() {
     if (_currentStepIndex < _steps.length - 1) {
       _currentStepIndex++;
+      Posthog().capture(
+        eventName: 'voice_ai_step_changed',
+        properties: {
+          'direction': 'next',
+          'step_index': _currentStepIndex,
+          'situation': _currentSituation?.versionTitle ?? 'Unknown',
+        },
+      );
       notifyListeners();
     }
   }
@@ -131,6 +150,14 @@ class VoiceAIProvider extends ChangeNotifier {
   void previousStep() {
     if (_currentStepIndex > 0) {
       _currentStepIndex--;
+      Posthog().capture(
+        eventName: 'voice_ai_step_changed',
+        properties: {
+          'direction': 'previous',
+          'step_index': _currentStepIndex,
+          'situation': _currentSituation?.versionTitle ?? 'Unknown',
+        },
+      );
       notifyListeners();
     }
   }

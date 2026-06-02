@@ -1,4 +1,4 @@
-package com.example.hes_app
+package com.hes.emergencysupport
 
 import io.flutter.embedding.android.FlutterActivity
 

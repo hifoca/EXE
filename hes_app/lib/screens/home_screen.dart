@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:diacritic/diacritic.dart';
+import 'package:posthog_flutter/posthog_flutter.dart'; // 1. Import PostHog
 import 'package:hes_app/models/age_groups.dart';
 import 'package:hes_app/models/situation_version.dart';
 import 'package:hes_app/screens/instruction_screen.dart';
@@ -20,7 +21,6 @@ class _HomeScreenState extends State<HomeScreen> {
   late Future<List<AgeGroup>> _ageGroupsFuture;
   Future<List<SituationVersion>>? _situationsFuture;
 
-  // CẬP NHẬT: Gán mặc định ID = 1 (Trẻ 1-5t) ngay từ đầu
   int? _selectedAgeGroupId = 1;
   bool _isListView = false;
 
@@ -28,15 +28,23 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _ageGroupsFuture = _fetchAgeGroups();
-    // CẬP NHẬT: Gọi fetch cho nhóm 1 ngay khi khởi tạo
     _situationsFuture = _fetchSituationsByAgeGroup(1);
+    
+    // 2. THEO DÕI: Người dùng mở màn hình Home
+    Posthog().capture(eventName: 'home_screen_viewed');
   }
 
   Future<void> _handleSearch(String query) async {
+    // 3. THEO DÕI: Hành động tìm kiếm
+    Posthog().capture(
+      eventName: 'home_search_performed',
+      properties: {'query': query},
+    );
+
     if (query.isEmpty) {
       setState(() {
         _isListView = false;
-        _selectedAgeGroupId = 1; // Quay lại mặc định 1-5t
+        _selectedAgeGroupId = 1; 
         _situationsFuture = _fetchSituationsByAgeGroup(1);
       });
       return;
@@ -44,27 +52,33 @@ class _HomeScreenState extends State<HomeScreen> {
 
     setState(() {
       _isListView = true;
-      _selectedAgeGroupId = null; // Bỏ chọn lứa tuổi để tập trung vào kết quả tìm kiếm
+      _selectedAgeGroupId = null; 
 
       _situationsFuture = _supabase
           .from('situation_versions')
           .select('*, situations(*)')
           .then((data) {
-        // 1. Chuyển đổi dữ liệu từ server thành List Model
         List<SituationVersion> allItems = (data as List)
             .map((e) => SituationVersion.fromJson(e))
             .toList();
 
-        // 2. Chuẩn hóa chuỗi tìm kiếm (chuyển sang chữ thường và bỏ dấu)
         String cleanQuery = removeDiacritics(query.toLowerCase()).trim();
 
-        // 3. Lọc danh sách
-        return allItems.where((item) {
-          // Chuẩn hóa tiêu đề tình huống để so sánh
+        final results = allItems.where((item) {
           String cleanTitle = removeDiacritics(item.versionTitle.toLowerCase());
-
           return cleanTitle.contains(cleanQuery);
         }).toList();
+
+        // THEO DÕI: Kết quả tìm kiếm
+        Posthog().capture(
+          eventName: 'home_search_results',
+          properties: {
+            'query': query,
+            'result_count': results.length,
+          },
+        );
+
+        return results;
       });
     });
   }
@@ -83,13 +97,11 @@ class _HomeScreenState extends State<HomeScreen> {
     int? ageGroupId,
   ) async {
     try {
-      // 1. Lấy tổng số lượng lứa tuổi để check xem có phải "tình huống quốc dân" không
       final ageGroupsData = await _supabase
           .from('age_groups')
           .select('age_group_id');
       int totalAgeGroups = (ageGroupsData as List).length;
 
-      // 2. Lấy mapping toàn bộ để đếm
       final allMapping = await _supabase
           .from('situation_version_age_groups')
           .select('version_id');
@@ -104,7 +116,6 @@ class _HomeScreenState extends State<HomeScreen> {
           .select('*, situations(*)');
 
       if (ageGroupId == null) {
-        // TRƯỜNG HỢP 3 THANH NGANG: Hiện TH Chung (có ở tất cả lứa tuổi hoặc chưa gán)
         final data = await query;
         List<SituationVersion> allItems = (data as List)
             .map((e) => SituationVersion.fromJson(e))
@@ -118,7 +129,6 @@ class _HomeScreenState extends State<HomeScreen> {
           return isEverywhere || isNotMapped;
         }).toList();
       } else {
-        // TRƯỜNG HỢP THEO LỨA TUỔI (Ví dụ: 1-5t)
         final specificMapping = await _supabase
             .from('situation_version_age_groups')
             .select('version_id')
@@ -128,7 +138,6 @@ class _HomeScreenState extends State<HomeScreen> {
             .map((e) => e['version_id'] as int)
             .toList();
 
-        // LỌC: Chỉ lấy cái thuộc tuổi này NHƯNG KHÔNG PHẢI cái có ở tất cả mọi nơi
         List<int> strictlySpecificIds = idsInThisAge
             .where((id) => (versionCounts[id] ?? 0) < totalAgeGroups)
             .toList();
@@ -200,10 +209,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               child: TextField(
                 controller: _searchController,
-                textInputAction: TextInputAction
-                    .search, // Hiển thị nút tìm kiếm trên bàn phím
-                onSubmitted:
-                    _handleSearch, // Gọi hàm tìm kiếm khi ấn Enter/Search
+                textInputAction: TextInputAction.search,
+                onSubmitted: _handleSearch,
                 decoration: InputDecoration(
                   hintText: "Tìm kiếm sơ cứu...",
                   prefixIcon: IconButton(
@@ -262,6 +269,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   final isSelected = _selectedAgeGroupId == group.id;
                   return GestureDetector(
                     onTap: () {
+                      // 4. THEO DÕI: Chọn lứa tuổi
+                      Posthog().capture(
+                        eventName: 'home_age_group_selected',
+                        properties: {
+                          'age_group_id': group.id,
+                          'age_group_name': group.groupName,
+                        },
+                      );
                       setState(() {
                         _selectedAgeGroupId = group.id;
                         _isListView = false;
@@ -350,6 +365,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   : Colors.blueGrey,
             ),
             onPressed: () {
+              // 5. THEO DÕI: Chuyển đổi chế độ xem tình huống chung
+              Posthog().capture(eventName: 'home_toggle_general_situations');
               setState(() {
                 _isListView = !_isListView;
                 _selectedAgeGroupId = null;
@@ -424,12 +441,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildCard(SituationVersion item, double? width, bool horizontal) {
     return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => InstructionScreen(situation: item),
-        ),
-      ),
+      onTap: () {
+        // 6. THEO DÕI: Xem chi tiết tình huống (Grid/Horizontal)
+        Posthog().capture(
+          eventName: 'home_situation_selected',
+          properties: {
+            'situation_id': item.versionId,
+            'situation_title': item.versionTitle,
+          },
+        );
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => InstructionScreen(situation: item),
+          ),
+        );
+      },
       child: Container(
         width: width,
         margin: horizontal ? const EdgeInsets.only(right: 15) : null,
@@ -474,12 +501,22 @@ class _HomeScreenState extends State<HomeScreen> {
         side: BorderSide(color: Colors.cyan.withOpacity(0.1)),
       ),
       child: ListTile(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => InstructionScreen(situation: item),
-          ),
-        ),
+        onTap: () {
+          // 7. THEO DÕI: Xem chi tiết tình huống (List view)
+          Posthog().capture(
+            eventName: 'home_situation_selected',
+            properties: {
+              'situation_id': item.versionId,
+              'situation_title': item.versionTitle,
+            },
+          );
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => InstructionScreen(situation: item),
+            ),
+          );
+        },
         leading: const CircleAvatar(
           backgroundColor: Color(0xFFE0F7FA),
           child: Icon(Icons.healing, color: Colors.cyan),

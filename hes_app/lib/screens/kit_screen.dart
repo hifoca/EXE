@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:posthog_flutter/posthog_flutter.dart'; // 1. Import PostHog
 import 'package:hes_app/config/theme.dart';
 import 'package:hes_app/provider/affiliate_provider.dart';
 import 'package:hes_app/models/affiliate_product.dart';
@@ -23,12 +24,27 @@ class _KitScreenState extends State<KitScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<AffiliateProvider>(context, listen: false).fetchProducts();
     });
+    
+    // 2. THEO DÕI: Người dùng mở màn hình Bộ dụng cụ
+    Posthog().capture(eventName: 'kit_screen_viewed');
   }
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() => _searchQuery = value);
+    
+    // 3. THEO DÕI: Hành động tìm kiếm sản phẩm (chỉ capture khi có nội dung)
+    if (value.isNotEmpty) {
+      Posthog().capture(
+        eventName: 'kit_search_performed',
+        properties: {'query': value},
+      );
+    }
   }
 
   @override
@@ -75,7 +91,7 @@ class _KitScreenState extends State<KitScreen> {
               padding: EdgeInsets.all(screenWidth * 0.04),
               child: TextField(
                 controller: _searchController,
-                onChanged: (value) => setState(() => _searchQuery = value),
+                onChanged: _onSearchChanged, // Sử dụng hàm đã có tracking
                 decoration: InputDecoration(
                   hintText: 'Tìm dụng cụ sơ cứu...',
                   prefixIcon: const Icon(Icons.search, color: AppColors.primary),
@@ -90,7 +106,6 @@ class _KitScreenState extends State<KitScreen> {
               ),
             ),
             
-            // Dịch xuống bên dưới một chút
             const SizedBox(height: 20),
 
             Padding(
@@ -104,7 +119,7 @@ class _KitScreenState extends State<KitScreen> {
                   ),
                   Text(
                     '${filteredProducts.length} sản phẩm',
-                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                    style: const TextStyle(color: Colors.grey, fontSize: 13),
                   ),
                 ],
               ),
@@ -115,14 +130,14 @@ class _KitScreenState extends State<KitScreen> {
                 : filteredProducts.isEmpty
                     ? _buildEmptyState(screenWidth)
                     : SizedBox(
-                        height: 340, // Tăng nhẹ chiều cao để các card thoải mái hơn
+                        height: 340,
                         child: ListView.builder(
                           scrollDirection: Axis.horizontal,
                           padding: EdgeInsets.symmetric(horizontal: screenWidth * 0.04),
                           itemCount: filteredProducts.length,
                           itemBuilder: (context, index) {
                             final product = filteredProducts[index];
-                            return _buildProductCard(product, screenWidth);
+                            return _buildProductCard(product, screenWidth, affiliateProvider);
                           },
                         ),
                       ),
@@ -146,9 +161,12 @@ class _KitScreenState extends State<KitScreen> {
     );
   }
 
-  Widget _buildProductCard(AffiliateProduct product, double width) {
+  Widget _buildProductCard(AffiliateProduct product, double width, AffiliateProvider provider) {
     return GestureDetector(
       onTap: () {
+        // 4. THEO DÕI: Người dùng nhấn vào sản phẩm
+        provider.trackProductClick(product);
+        
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -193,7 +211,6 @@ class _KitScreenState extends State<KitScreen> {
                       child: const Icon(Icons.shopping_bag_outlined, color: Colors.grey),
                     ),
             ),
-            // Sử dụng Expanded và MainAxisAlignment.spaceBetween để các khối đều nhau
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.all(12.0),
@@ -219,7 +236,6 @@ class _KitScreenState extends State<KitScreen> {
                         ),
                       ],
                     ),
-                    // Nút luôn nằm ở đáy card
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 8),

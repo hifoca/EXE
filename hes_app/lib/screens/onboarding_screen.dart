@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:posthog_flutter/posthog_flutter.dart'; // 1. Import PostHog
 import 'package:hes_app/config/theme.dart';
 import 'package:hes_app/config/routes.dart';
 
@@ -10,6 +11,9 @@ class OnboardingScreen extends StatelessWidget {
     final size = MediaQuery.of(context).size;
     final double screenHeight = size.height;
     final double screenWidth = size.width;
+
+    // 2. THEO DÕI: Người dùng mở màn hình chào mừng
+    Posthog().capture(eventName: 'onboarding_viewed');
 
     return Scaffold(
       backgroundColor: AppColors.primary,
@@ -86,7 +90,8 @@ class OnboardingScreen extends StatelessWidget {
               const Spacer(flex: 3),
               ElevatedButton(
                 onPressed: () {
-                  // Sử dụng Named Route
+                  // 3. THEO DÕI: Nhấn nút bắt đầu ngay
+                  Posthog().capture(eventName: 'onboarding_start_clicked');
                   Navigator.pushNamed(context, AppRoutes.login);
                 },
                 style: ElevatedButton.styleFrom(
