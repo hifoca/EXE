@@ -106,36 +106,6 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> signInWithGoogle() async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      final response = await _authService.signInWithGoogle();
-      if (response == null) return false;
-      _user = response.user;
-      if (_user != null) {
-        await _authService.createUserProfile(
-          uuid: _user!.id,
-          email: _user!.email ?? '',
-          fullname: _user!.userMetadata?['full_name'] ?? 'User HES',
-        );
-        await fetchUserProfile(_user!.id);
-        // THEO DÕI: Đăng nhập Google thành công
-        Posthog().capture(eventName: 'user_login', properties: {'method': 'google'});
-      }
-      return true;
-    } catch (e) {
-      _errorMessage = 'Đăng nhập Google thất bại';
-      // THEO DÕI: Lỗi đăng nhập Google
-      Posthog().capture(eventName: 'user_login_failed', properties: {'method': 'google', 'error': e.toString()});
-      return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
-
   Future<bool> signUp(String email, String password, String fullname) async {
     _isLoading = true;
     _errorMessage = null;

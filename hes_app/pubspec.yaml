@@ -24,7 +24,6 @@ dependencies:
   video_player: ^2.8.2
   speech_to_text: ^7.3.0
   flutter_tts: ^4.2.3
-  google_sign_in: ^6.3.0
   posthog_flutter: ^4.0.1
 
 dev_dependencies:

@@ -1,6 +1,4 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter/foundation.dart';
 
 class AuthService {
@@ -69,38 +67,7 @@ class AuthService {
     );
   }
 
-  // 8. Đăng nhập bằng Google
-  Future<AuthResponse?> signInWithGoogle() async {
-    try {
-      final webClientId = dotenv.get('GOOGLE_WEB_CLIENT_ID', fallback: '');
-      if (webClientId.isEmpty) throw 'Chưa cấu hình Web Client ID trong .env';
-
-      final GoogleSignIn googleSignIn = GoogleSignIn(serverClientId: webClientId);
-      
-      // Xóa cache cũ để tránh lỗi 10
-      await googleSignIn.signOut().catchError((_) => null);
-
-      final googleUser = await googleSignIn.signIn();
-      if (googleUser == null) return null;
-
-      final googleAuth = await googleUser.authentication;
-      final String? idToken = googleAuth.idToken;
-
-      if (idToken == null) {
-        throw 'Không lấy được ID Token từ Google.';
-      }
-
-      return await _supabase.auth.signInWithIdToken(
-        provider: OAuthProvider.google,
-        idToken: idToken,
-        accessToken: googleAuth.accessToken,
-      );
-    } catch (e) {
-      rethrow;
-    }
-  }
-
-  // 9. Tạo/Cập nhật Profile người dùng trong Database
+  // 8. Tạo/Cập nhật Profile người dùng trong Database
   Future<void> createUserProfile({
     required String uuid,
     required String email,
@@ -124,7 +91,7 @@ class AuthService {
     }
   }
 
-  // 10. Lấy thông tin Profile
+  // 9. Lấy thông tin Profile
   Future<Map<String, dynamic>?> getUserProfile(String uuid) async {
     try {
       return await _supabase.from('users').select().eq('uuid', uuid).maybeSingle();
@@ -133,7 +100,7 @@ class AuthService {
     }
   }
 
-  // 11. Quản lý liên hệ khẩn cấp
+  // 10. Quản lý liên hệ khẩn cấp
   Future<List<Map<String, dynamic>>> getEmergencyContacts(int userId) async {
     try {
       final data = await _supabase.from('user_emergency_contacts').select().eq('user_id', userId);
@@ -162,9 +129,6 @@ class AuthService {
   }
 
   Future<void> signOut() async {
-    try {
-      await GoogleSignIn().signOut();
-    } catch (_) {}
     await _supabase.auth.signOut();
   }
 }

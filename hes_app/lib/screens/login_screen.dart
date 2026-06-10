@@ -121,53 +121,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       },
                       child: const Text('ĐĂNG NHẬP'),
                     ),
-                    
-                    const SizedBox(height: 25),
-                    
-                    const Row(
-                      children: [
-                        Expanded(child: Divider()),
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 16),
-                          child: Text('HOẶC', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 12)),
-                        ),
-                        Expanded(child: Divider()),
-                      ],
-                    ),
-                    
-                    const SizedBox(height: 25),
-                    
-                    OutlinedButton(
-                      onPressed: () async {
-                        final success = await authProvider.signInWithGoogle();
-                        if (!mounted) return;
-                        if (success) {
-                          Navigator.pushReplacementNamed(context, AppRoutes.home);
-                        } else if (authProvider.errorMessage != null) {
-                          _showError(authProvider.errorMessage!);
-                        }
-                      },
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 60),
-                        side: BorderSide(color: Colors.grey.shade300, width: 1.5),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Image.network(
-                            'https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png',
-                            height: 24,
-                            errorBuilder: (context, error, stackTrace) => const Icon(Icons.login, color: Colors.blue),
-                          ),
-                          const SizedBox(width: 12),
-                          const Text(
-                            'Đăng nhập với Google',
-                            style: TextStyle(fontSize: 16, color: AppColors.textDark, fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
                 ),
               
