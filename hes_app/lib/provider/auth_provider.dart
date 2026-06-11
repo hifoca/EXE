@@ -43,7 +43,6 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> _initData(String uuid) async {
-    // Định danh người dùng trên PostHog để theo dõi DAU/MAU
     Posthog().identify(userId: uuid);
     await fetchUserProfile(uuid);
   }
@@ -53,8 +52,6 @@ class AuthProvider extends ChangeNotifier {
       final data = await _authService.getUserProfile(uuid);
       if (data != null) {
         _userProfile = UserProfile.fromJson(data);
-        
-        // Gửi thông tin thuộc tính người dùng để phân tích sâu hơn
         Posthog().identify(
           userId: uuid,
           userProperties: {
@@ -64,7 +61,6 @@ class AuthProvider extends ChangeNotifier {
             'total_points': _userProfile!.totalPoints,
           },
         );
-
         await fetchEmergencyContacts();
         notifyListeners();
       }
@@ -91,13 +87,11 @@ class AuthProvider extends ChangeNotifier {
       _user = response.user;
       if (_user != null) {
         await fetchUserProfile(_user!.id);
-        // THEO DÕI: Đăng nhập thành công
         Posthog().capture(eventName: 'user_login', properties: {'method': 'email'});
       }
       return true;
     } on AuthException catch (e) {
       _errorMessage = _translateAuthError(e.message);
-      // THEO DÕI: Đăng nhập thất bại
       Posthog().capture(eventName: 'user_login_failed', properties: {'error': e.message});
       return false;
     } finally {
@@ -111,25 +105,16 @@ class AuthProvider extends ChangeNotifier {
     _errorMessage = null;
     _needsEmailConfirmation = false;
     notifyListeners();
-
     try {
-      final response = await _authService.signUp(
-        email: email, 
-        password: password, 
-        fullname: fullname
-      );
+      final response = await _authService.signUp(email: email, password: password, fullname: fullname);
       _user = response.user;
-      
-      // THEO DÕI: Bắt đầu đăng ký
       Posthog().capture(eventName: 'user_signup_attempt', properties: {'email': email});
-
       if (response.session == null) {
         _needsEmailConfirmation = true;
       }
       return true;
     } on AuthException catch (e) {
       _errorMessage = _translateAuthError(e.message);
-      // THEO DÕI: Lỗi đăng ký
       Posthog().capture(eventName: 'user_signup_failed', properties: {'error': e.message});
       return false;
     } finally {
@@ -147,14 +132,12 @@ class AuthProvider extends ChangeNotifier {
       _user = response.user;
       if (_user != null) {
         await _authService.createUserProfile(uuid: _user!.id, email: email, fullname: fullname);
-        // THEO DÕI: Xác thực OTP thành công
         Posthog().capture(eventName: 'user_verify_otp_success');
         await signOut();
       }
       return true;
     } on AuthException catch (e) {
       _errorMessage = 'Mã xác thực không chính xác hoặc đã hết hạn';
-      // THEO DÕI: Lỗi xác thực OTP
       Posthog().capture(eventName: 'user_verify_otp_failed', properties: {'error': e.message});
       return false;
     } finally {
@@ -163,15 +146,12 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  // --- QUÊN MẬT KHẨU ---
-
   Future<bool> sendPasswordReset(String email) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
     try {
       await _authService.sendPasswordResetEmail(email);
-      // THEO DÕI: Yêu cầu quên mật khẩu
       Posthog().capture(eventName: 'password_reset_request', properties: {'email': email});
       return true;
     } catch (_) {
@@ -189,7 +169,6 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     try {
       await _authService.verifyRecoveryOTP(email: email, token: token);
-      // THEO DÕI: Xác thực OTP khôi phục thành công
       Posthog().capture(eventName: 'password_reset_otp_success');
       return true;
     } on AuthException catch (_) {
@@ -207,7 +186,6 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     try {
       await _authService.updatePassword(newPassword);
-      // THEO DÕI: Đổi mật khẩu thành công
       Posthog().capture(eventName: 'password_update_success');
       await signOut(); 
       return true;
@@ -235,7 +213,6 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
-    // THEO DÕI: Đăng xuất
     Posthog().capture(eventName: 'user_logout');
     await _authService.signOut();
     _user = null;
@@ -243,5 +220,32 @@ class AuthProvider extends ChangeNotifier {
     _emergencyContacts = [];
     Posthog().reset();
     notifyListeners();
+  }
+
+  Future<bool> deleteAccount() async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      // 1. Gọi RPC xóa trên server
+      await _authService.deleteAccount();
+      
+      // 2. Làm sạch dữ liệu local NGAY LẬP TỨC mà không đợi signOut server (vì acc đã bị xóa)
+      _user = null;
+      _userProfile = null;
+      _emergencyContacts = [];
+      
+      Posthog().capture(eventName: 'user_account_deleted');
+      Posthog().reset();
+      
+      return true;
+    } catch (e) {
+      debugPrint('Lỗi xóa tài khoản: $e');
+      _errorMessage = 'Không thể xóa tài khoản. Vui lòng thử lại sau.';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 }

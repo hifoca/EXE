@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:posthog_flutter/posthog_flutter.dart'; // 1. Import PostHog
+import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:hes_app/config/theme.dart';
+import 'package:hes_app/config/routes.dart';
 import 'package:hes_app/provider/auth_provider.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
   void _showMedicalDisclaimer(BuildContext context) {
-    // 2. THEO DÕI: Người dùng xem Miễn trừ trách nhiệm
     Posthog().capture(eventName: 'profile_disclaimer_viewed');
 
     showDialog(
@@ -59,13 +59,61 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+  void _showDeleteConfirmation(BuildContext context, AuthProvider authProvider) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Xóa tài khoản?', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: const Text(
+          'Tất cả dữ liệu của bạn sẽ bị xóa vĩnh viễn và không thể khôi phục. Bạn có chắc chắn muốn tiếp tục?',
+          style: TextStyle(color: AppColors.textDark),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('HỦY', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext); // Đóng popup xác nhận
+              
+              // Gọi lệnh xóa (ProfileScreen sẽ tự hiện vòng xoay vì isLoading = true)
+              final success = await authProvider.deleteAccount();
+              
+              if (success && context.mounted) {
+                // ĐIỀU HƯỚNG VỀ ONBOARDING VÀ XÓA SẠCH LỊCH SỬ MÀN HÌNH
+                Navigator.of(context).pushNamedAndRemoveUntil(
+                  AppRoutes.onboarding, 
+                  (route) => false
+                );
+                
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Tài khoản của bạn đã được xóa vĩnh viễn.')),
+                );
+              } else if (context.mounted && authProvider.errorMessage != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(authProvider.errorMessage!), backgroundColor: Colors.red),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('XÓA VĨNH VIỄN', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
     final profile = authProvider.userProfile;
     final size = MediaQuery.of(context).size;
 
-    // 3. THEO DÕI: Khi mở màn hình Profile
     Posthog().capture(eventName: 'profile_screen_viewed');
 
     return Scaffold(
@@ -123,19 +171,33 @@ class ProfileScreen extends StatelessWidget {
                         onPressed: () async {
                           await authProvider.signOut();
                           if (context.mounted) {
-                            Navigator.of(context).pushNamedAndRemoveUntil('/onboarding', (route) => false);
+                            Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.onboarding, (route) => false);
                           }
                         },
                         icon: const Icon(Icons.logout_rounded),
                         label: const Text('ĐĂNG XUẤT'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.redAccent.withOpacity(0.1),
-                          foregroundColor: Colors.redAccent,
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.textDark,
                           elevation: 0,
-                          side: const BorderSide(color: Colors.redAccent, width: 1),
+                          side: BorderSide(color: Colors.grey.shade300, width: 1),
                           minimumSize: Size(double.infinity, size.height * 0.07),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                         ),
                       ),
+                      const SizedBox(height: 15),
+                      TextButton(
+                        onPressed: () => _showDeleteConfirmation(context, authProvider),
+                        child: const Text(
+                          'Xóa tài khoản vĩnh viễn',
+                          style: TextStyle(
+                            color: Colors.redAccent, 
+                            fontWeight: FontWeight.bold, 
+                            decoration: TextDecoration.underline
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
                     ],
                   ),
                 ),

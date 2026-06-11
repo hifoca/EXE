@@ -67,7 +67,12 @@ class AuthService {
     );
   }
 
-  // 8. Tạo/Cập nhật Profile người dùng trong Database
+  // 8. Xóa tài khoản (Gọi RPC đã cấu hình trên Supabase)
+  Future<void> deleteAccount() async {
+    await _supabase.rpc('delete_user');
+  }
+
+  // 9. Tạo/Cập nhật Profile người dùng trong Database
   Future<void> createUserProfile({
     required String uuid,
     required String email,
@@ -91,7 +96,7 @@ class AuthService {
     }
   }
 
-  // 9. Lấy thông tin Profile
+  // 10. Lấy thông tin Profile
   Future<Map<String, dynamic>?> getUserProfile(String uuid) async {
     try {
       return await _supabase.from('users').select().eq('uuid', uuid).maybeSingle();
@@ -100,7 +105,7 @@ class AuthService {
     }
   }
 
-  // 10. Quản lý liên hệ khẩn cấp
+  // 11. Quản lý liên hệ khẩn cấp
   Future<List<Map<String, dynamic>>> getEmergencyContacts(int userId) async {
     try {
       final data = await _supabase.from('user_emergency_contacts').select().eq('user_id', userId);
