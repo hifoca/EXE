@@ -107,11 +107,12 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final response = await _authService.signUp(email: email, password: password, fullname: fullname);
-      _user = response.user;
-      Posthog().capture(eventName: 'user_signup_attempt', properties: {'email': email});
-      if (response.session == null) {
+      if (response.session != null) {
+        _user = response.user;
+      } else {
         _needsEmailConfirmation = true;
       }
+      Posthog().capture(eventName: 'user_signup_attempt', properties: {'email': email});
       return true;
     } on AuthException catch (e) {
       _errorMessage = _translateAuthError(e.message);
@@ -227,25 +228,23 @@ class AuthProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      // 1. Gọi RPC xóa trên server
+      // 1. Xóa trên Server
       await _authService.deleteAccount();
+    } catch (e) {
+      debugPrint('Lỗi server xóa hoặc user không tồn tại: $e');
+    } finally {
+      // 2. ÉP BUỘC xóa sạch bộ nhớ máy (Token local)
+      await _authService.signOut();
       
-      // 2. Làm sạch dữ liệu local NGAY LẬP TỨC mà không đợi signOut server (vì acc đã bị xóa)
       _user = null;
       _userProfile = null;
       _emergencyContacts = [];
-      
       Posthog().capture(eventName: 'user_account_deleted');
       Posthog().reset();
       
-      return true;
-    } catch (e) {
-      debugPrint('Lỗi xóa tài khoản: $e');
-      _errorMessage = 'Không thể xóa tài khoản. Vui lòng thử lại sau.';
-      return false;
-    } finally {
       _isLoading = false;
       notifyListeners();
     }
+    return true;
   }
 }
