@@ -76,25 +76,32 @@ class ProfileScreen extends StatelessWidget {
           ),
           ElevatedButton(
             onPressed: () async {
-              Navigator.pop(dialogContext); // Đóng popup xác nhận
+              Navigator.pop(dialogContext); // Close popup
               
-              // Gọi lệnh xóa (ProfileScreen sẽ tự hiện vòng xoay vì isLoading = true)
+              // Show loading
+              showDialog(
+                context: context,
+                barrierDismissible: false,
+                builder: (loadingContext) => const Center(child: CircularProgressIndicator()),
+              );
+
               final success = await authProvider.deleteAccount();
               
-              if (success && context.mounted) {
-                // ĐIỀU HƯỚNG VỀ ONBOARDING VÀ XÓA SẠCH LỊCH SỬ MÀN HÌNH
-                Navigator.of(context).pushNamedAndRemoveUntil(
-                  AppRoutes.onboarding, 
-                  (route) => false
-                );
+              if (context.mounted) {
+                Navigator.of(context, rootNavigator: true).pop(); // Close loading
                 
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Tài khoản của bạn đã được xóa vĩnh viễn.')),
-                );
-              } else if (context.mounted && authProvider.errorMessage != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(authProvider.errorMessage!), backgroundColor: Colors.red),
-                );
+                if (success) {
+                  // Direct to onboarding immediately
+                  Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.onboarding, (route) => false);
+                  
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Tài khoản của bạn đã được xóa thành công.')),
+                  );
+                } else if (authProvider.errorMessage != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(authProvider.errorMessage!), backgroundColor: Colors.red),
+                  );
+                }
               }
             },
             style: ElevatedButton.styleFrom(
@@ -127,80 +134,118 @@ class ProfileScreen extends StatelessWidget {
       ),
       body: authProvider.isLoading
           ? const Center(child: CircularProgressIndicator())
-          : profile == null
-              ? _buildErrorState(context, authProvider)
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
-                  child: Column(
-                    children: [
-                      Center(
-                        child: Stack(
-                          children: [
-                            CircleAvatar(
-                              radius: 60,
-                              backgroundColor: AppColors.primary.withOpacity(0.1),
-                              child: const Icon(Icons.person_rounded, size: 80, color: AppColors.primary),
-                            ),
-                            Positioned(
-                              bottom: 0, right: 0,
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                                child: const Icon(Icons.check_circle, color: Colors.green, size: 28),
-                              ),
-                            )
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Text(profile.fullname, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-                      Text(profile.email, style: const TextStyle(color: Colors.grey, fontSize: 16)),
-                      const SizedBox(height: 40),
-                      Row(
+          : authProvider.user == null
+              ? _buildGuestState(context)
+              : profile == null
+                  ? _buildErrorState(context, authProvider)
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+                      child: Column(
                         children: [
-                          _buildStatCard('Điểm HES', profile.totalPoints.toString(), Icons.stars_rounded, Colors.amber),
-                          const SizedBox(width: 15),
-                          _buildStatCard('Thành viên', profile.isPremium ? 'Premium' : 'Thường', Icons.verified_user_rounded, Colors.blue),
+                          Center(
+                            child: Stack(
+                              children: [
+                                CircleAvatar(
+                                  radius: 60,
+                                  backgroundColor: AppColors.primary.withOpacity(0.1),
+                                  child: const Icon(Icons.person_rounded, size: 80, color: AppColors.primary),
+                                ),
+                                Positioned(
+                                  bottom: 0, right: 0,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                                    child: const Icon(Icons.check_circle, color: Colors.green, size: 28),
+                                  ),
+                                )
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Text(profile.fullname, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                          Text(profile.email, style: const TextStyle(color: Colors.grey, fontSize: 16)),
+                          const SizedBox(height: 40),
+                          Row(
+                            children: [
+                              _buildStatCard('Điểm HES', profile.totalPoints.toString(), Icons.stars_rounded, Colors.amber),
+                              const SizedBox(width: 15),
+                              _buildStatCard('Thành viên', profile.isPremium ? 'Premium' : 'Thường', Icons.verified_user_rounded, Colors.blue),
+                            ],
+                          ),
+                          const SizedBox(height: 40),
+                          _buildMenuItem(Icons.info_outline_rounded, 'Về chúng tôi', onTap: () {}),
+                          _buildMenuItem(Icons.policy_rounded, 'Miễn trừ trách nhiệm y tế', onTap: () => _showMedicalDisclaimer(context)),
+                          const SizedBox(height: 40),
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              await authProvider.signOut();
+                              if (context.mounted) {
+                                Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.onboarding, (route) => false);
+                              }
+                            },
+                            icon: const Icon(Icons.logout_rounded),
+                            label: const Text('ĐĂNG XUẤT'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppColors.textDark,
+                              elevation: 0,
+                              side: BorderSide(color: Colors.grey.shade300, width: 1),
+                              minimumSize: Size(double.infinity, size.height * 0.07),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                            ),
+                          ),
+                          const SizedBox(height: 15),
+                          TextButton(
+                            onPressed: () => _showDeleteConfirmation(context, authProvider),
+                            child: const Text(
+                              'Xóa tài khoản vĩnh viễn',
+                              style: TextStyle(
+                                color: Colors.redAccent, 
+                                fontWeight: FontWeight.bold, 
+                                decoration: TextDecoration.underline
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
                         ],
                       ),
-                      const SizedBox(height: 40),
-                      _buildMenuItem(Icons.info_outline_rounded, 'Về chúng tôi', onTap: () {}),
-                      _buildMenuItem(Icons.policy_rounded, 'Miễn trừ trách nhiệm y tế', onTap: () => _showMedicalDisclaimer(context)),
-                      const SizedBox(height: 40),
-                      ElevatedButton.icon(
-                        onPressed: () async {
-                          await authProvider.signOut();
-                          if (context.mounted) {
-                            Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.onboarding, (route) => false);
-                          }
-                        },
-                        icon: const Icon(Icons.logout_rounded),
-                        label: const Text('ĐĂNG XUẤT'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.textDark,
-                          elevation: 0,
-                          side: BorderSide(color: Colors.grey.shade300, width: 1),
-                          minimumSize: Size(double.infinity, size.height * 0.07),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                        ),
-                      ),
-                      const SizedBox(height: 15),
-                      TextButton(
-                        onPressed: () => _showDeleteConfirmation(context, authProvider),
-                        child: const Text(
-                          'Xóa tài khoản vĩnh viễn',
-                          style: TextStyle(
-                            color: Colors.redAccent, 
-                            fontWeight: FontWeight.bold, 
-                            decoration: TextDecoration.underline
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-                  ),
-                ),
+                    ),
+    );
+  }
+
+  Widget _buildGuestState(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 30),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.account_circle_outlined, size: 100, color: Colors.grey),
+            const SizedBox(height: 20),
+            const Text(
+              'Bạn đang ở chế độ khách',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Đăng nhập để lưu lịch sử học tập và sử dụng đầy đủ các tính năng của HES.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey),
+            ),
+            const SizedBox(height: 30),
+            ElevatedButton(
+              onPressed: () => Navigator.pushNamed(context, AppRoutes.login),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                minimumSize: const Size(double.infinity, 60),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+              ),
+              child: const Text('ĐĂNG NHẬP / ĐĂNG KÝ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -2,7 +2,7 @@ name: hes_app
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 1.0.0+2
+version: 1.0.0+5
 
 environment:
   sdk: ^3.11.0
@@ -25,6 +25,7 @@ dependencies:
   speech_to_text: ^7.3.0
   flutter_tts: ^4.2.3
   posthog_flutter: ^4.0.1
+  shared_preferences: ^2.2.3
 
 dev_dependencies:
   flutter_test:

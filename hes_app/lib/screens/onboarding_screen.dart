@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:posthog_flutter/posthog_flutter.dart'; // 1. Import PostHog
+import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:hes_app/config/theme.dart';
 import 'package:hes_app/config/routes.dart';
 
@@ -12,7 +12,6 @@ class OnboardingScreen extends StatelessWidget {
     final double screenHeight = size.height;
     final double screenWidth = size.width;
 
-    // 2. THEO DÕI: Người dùng mở màn hình chào mừng
     Posthog().capture(eventName: 'onboarding_viewed');
 
     return Scaffold(
@@ -76,6 +75,11 @@ class OnboardingScreen extends StatelessWidget {
                 ),
                 textAlign: TextAlign.center,
               ),
+              const SizedBox(height: 8),
+              const Text(
+                'Ứng dụng hướng dẫn sơ cứu thông minh dựa trên AI',
+                style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.bold),
+              ),
               SizedBox(height: screenHeight * 0.02),
               Text(
                 'Hướng dẫn sơ cứu nhanh chóng, chính xác giúp bạn bảo vệ người thân và cộng đồng.',
@@ -88,11 +92,12 @@ class OnboardingScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               const Spacer(flex: 3),
+              
               ElevatedButton(
                 onPressed: () {
-                  // 3. THEO DÕI: Nhấn nút bắt đầu ngay
                   Posthog().capture(eventName: 'onboarding_start_clicked');
-                  Navigator.pushNamed(context, AppRoutes.login);
+                  // Vào thẳng trang chủ (Chế độ khách) để đáp ứng Guideline 5.1.1(v)
+                  Navigator.pushReplacementNamed(context, AppRoutes.home);
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.white,
@@ -113,7 +118,8 @@ class OnboardingScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(height: screenHeight * 0.05),
+              
+              SizedBox(height: screenHeight * 0.08),
             ],
           ),
         ),

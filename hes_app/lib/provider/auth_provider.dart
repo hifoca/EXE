@@ -110,6 +110,7 @@ class AuthProvider extends ChangeNotifier {
       if (response.session != null) {
         _user = response.user;
       } else {
+        _user = null;
         _needsEmailConfirmation = true;
       }
       Posthog().capture(eventName: 'user_signup_attempt', properties: {'email': email});
@@ -230,12 +231,11 @@ class AuthProvider extends ChangeNotifier {
     try {
       // 1. Xóa trên Server
       await _authService.deleteAccount();
-    } catch (e) {
-      debugPrint('Lỗi server xóa hoặc user không tồn tại: $e');
-    } finally {
-      // 2. ÉP BUỘC xóa sạch bộ nhớ máy (Token local)
+      
+      // 2. ÉP BUỘC xóa sạch Token ở bộ nhớ máy
       await _authService.signOut();
       
+      // 3. Làm sạch trạng thái local
       _user = null;
       _userProfile = null;
       _emergencyContacts = [];
@@ -244,7 +244,13 @@ class AuthProvider extends ChangeNotifier {
       
       _isLoading = false;
       notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('Lỗi xóa tài khoản: $e');
+      _isLoading = false;
+      _errorMessage = 'Xóa thất bại. Bạn hãy thử đăng xuất rồi đăng nhập lại trước khi xóa.';
+      notifyListeners();
+      return false;
     }
-    return true;
   }
 }

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
-import 'package:posthog_flutter/posthog_flutter.dart'; // 1. Import PostHog
+import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:hes_app/models/situation_version.dart';
 import 'package:hes_app/models/situation_step.dart';
-import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class InstructionScreen extends StatefulWidget {
   final SituationVersion situation;
@@ -18,7 +18,6 @@ class InstructionScreen extends StatefulWidget {
 class _InstructionScreenState extends State<InstructionScreen> {
   final _supabase = Supabase.instance.client;
   late Future<List<SituationStep>> _stepsFuture;
-
   VideoPlayerController? _videoController;
 
   @override
@@ -38,7 +37,6 @@ class _InstructionScreenState extends State<InstructionScreen> {
         });
     }
 
-    // 2. THEO DÕI: Ghi lại sự kiện xem hướng dẫn chi tiết
     Posthog().capture(
       eventName: 'instruction_viewed',
       properties: {
@@ -65,6 +63,22 @@ class _InstructionScreenState extends State<InstructionScreen> {
     return (data as List).map((e) => SituationStep.fromJson(e)).toList();
   }
 
+  Future<void> _launchResource(String url) async {
+    final cleanUrl = url.trim();
+    if (cleanUrl.isEmpty) return;
+
+    final Uri uri = Uri.parse(cleanUrl);
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        debugPrint('Không thể mở URL: $cleanUrl');
+      }
+    } catch (e) {
+      debugPrint('Lỗi mở URL: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final w = MediaQuery.of(context).size.width;
@@ -88,6 +102,11 @@ class _InstructionScreenState extends State<InstructionScreen> {
         child: Column(
           children: [
             _buildMediaHeader(w),
+
+            // HIỂN THỊ CÁC LINK NGUỒN XÁC THỰC
+            if (widget.situation.resource != null && widget.situation.resource!.isNotEmpty)
+              _buildQuickSourceLinks(w),
+
             _buildSingleExpansionList(),
             const SizedBox(height: 10),
 
@@ -116,6 +135,74 @@ class _InstructionScreenState extends State<InstructionScreen> {
     );
   }
 
+  Widget _buildQuickSourceLinks(double w) {
+    final links = widget.situation.resource!
+        .split(RegExp(r'[,\s\n;]+'))
+        .where((link) => link.trim().isNotEmpty)
+        .toList();
+
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: w * 0.05, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.verified_user_outlined, size: 16, color: Colors.blue),
+              const SizedBox(width: 8),
+              const Text(
+                "Nguồn xác thực y khoa:",
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.blueGrey,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: links.map((link) {
+              String display = link.trim();
+              if (display.length > 30) {
+                display = "${display.substring(0, 27)}...";
+              }
+              return GestureDetector(
+                onTap: () => _launchResource(link.trim()),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.blue.withOpacity(0.2)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.link, size: 14, color: Colors.blue),
+                      const SizedBox(width: 6),
+                      Text(
+                        display,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.blue,
+                          fontWeight: FontWeight.bold,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMediaHeader(double w) {
     return Container(
       height: w * 0.55,
@@ -134,8 +221,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
                 child: VideoPlayer(_videoController!),
               )
             : widget.situation.imageUrl != null
-            ? Image.network(widget.situation.imageUrl!,
-            fit: BoxFit.cover)
+            ? Image.network(widget.situation.imageUrl!, fit: BoxFit.cover)
             : const Center(child: Icon(Icons.image, color: Colors.white)),
       ),
     );
@@ -161,9 +247,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
                   child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
                 );
               }
-
               final steps = snapshot.data ?? [];
-
               if (steps.isEmpty) {
                 return Container(
                   width: double.infinity,
@@ -174,16 +258,12 @@ class _InstructionScreenState extends State<InstructionScreen> {
                       const SizedBox(height: 10),
                       Text(
                         "Thông tin đang được cập nhật...",
-                        style: TextStyle(
-                          color: Colors.grey.shade600,
-                          fontStyle: FontStyle.italic,
-                        ),
+                        style: TextStyle(color: Colors.grey.shade600, fontStyle: FontStyle.italic),
                       ),
                     ],
                   ),
                 );
               }
-
               return Column(
                 children: steps.map((s) => _buildStepRow(s)).toList(),
               );
@@ -202,11 +282,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(10),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 5,
-            offset: const Offset(0, 2),
-          ),
+          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 5, offset: const Offset(0, 2)),
         ],
       ),
       child: Row(
@@ -214,10 +290,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: const BoxDecoration(
-              color: Colors.cyan,
-              shape: BoxShape.circle,
-            ),
+            decoration: const BoxDecoration(color: Colors.cyan, shape: BoxShape.circle),
             child: Text(
               "${step.stepOrder}",
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
@@ -235,11 +308,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
     );
   }
 
-  Widget _buildInfoBox(
-      {required String title,
-        required String content,
-        required Color color,
-        required IconData icon}) {
+  Widget _buildInfoBox({required String title, required String content, required Color color, required IconData icon}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
       child: Container(
@@ -256,28 +325,13 @@ class _InstructionScreenState extends State<InstructionScreen> {
               children: [
                 Icon(icon, color: color, size: 24),
                 const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    letterSpacing: 1.2,
-                  ),
-                ),
+                Text(title, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 1.2)),
               ],
             ),
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.only(left: 32),
-              child: Text(
-                content,
-                style: const TextStyle(
-                  color: Colors.black87,
-                  fontSize: 14,
-                  height: 1.5,
-                ),
-              ),
+              child: Text(content, style: const TextStyle(color: Colors.black87, fontSize: 14, height: 1.5)),
             ),
           ],
         ),

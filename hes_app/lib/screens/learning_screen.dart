@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:hes_app/config/theme.dart';
+import 'package:hes_app/config/routes.dart';
 import 'package:hes_app/provider/auth_provider.dart';
 import 'package:hes_app/provider/learning_provider.dart';
 import 'package:hes_app/models/situation_version.dart';
@@ -261,6 +262,8 @@ class _LearningScreenState extends State<LearningScreen> {
   }
 
   void _showTopicOptions(SituationVersion item) {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -290,8 +293,12 @@ class _LearningScreenState extends State<LearningScreen> {
               color: Colors.orangeAccent,
               onTap: () {
                 Navigator.pop(context);
-                if (item.situationId != null) {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(situationId: item.situationId!, title: item.versionTitle)));
+                if (authProvider.user == null) {
+                  Navigator.pushNamed(context, AppRoutes.login);
+                } else {
+                  if (item.situationId != null) {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => QuizScreen(situationId: item.situationId!, title: item.versionTitle)));
+                  }
                 }
               },
             ),

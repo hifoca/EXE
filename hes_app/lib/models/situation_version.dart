@@ -9,6 +9,7 @@ class SituationVersion {
   final String? imageUrl;
   final String? videoUrl;
   final String? titleRoot;
+  final String? resource; // Nguồn tham khảo từ DB
 
   SituationVersion({
     required this.versionId,
@@ -19,6 +20,7 @@ class SituationVersion {
     this.warningNotes,
     this.immediateActions,
     this.titleRoot,
+    this.resource,
   });
 
   factory SituationVersion.fromJson(Map<String, dynamic> json) {
@@ -33,6 +35,7 @@ class SituationVersion {
       imageUrl: json['image_url'],
       videoUrl: json['video_url'],
       titleRoot: rootData != null ? rootData['title'] : null,
+      resource: json['resource'],
     );
   }
 
