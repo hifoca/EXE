@@ -65,5 +65,13 @@
        <string>UIInterfaceOrientationLandscapeLeft</string>
        <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Ứng dụng cần quyền truy cập microphone để ghi âm giọng nói phục vụ cho tính năng nhận diện giọng nói và tương tác.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Ứng dụng cần quyền nhận dạng giọng nói để chuyển giọng nói của bạn thành văn bản.</string>
+    <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+    <string>Ứng dụng cần quyền truy cập vị trí của bạn để định vị và cung cấp các dịch vụ dựa trên vị trí ngay cả khi chạy ngầm.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Ứng dụng cần quyền truy cập vị trí của bạn khi sử dụng để xác định vị trí hiện tại và hỗ trợ định vị trên bản đồ.</string>
 </dict>
 </plist>
