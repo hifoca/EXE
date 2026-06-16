@@ -73,5 +73,7 @@
     <string>Ứng dụng cần quyền truy cập vị trí của bạn để định vị và cung cấp các dịch vụ dựa trên vị trí ngay cả khi chạy ngầm.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Ứng dụng cần quyền truy cập vị trí của bạn khi sử dụng để xác định vị trí hiện tại và hỗ trợ định vị trên bản đồ.</string>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
 </dict>
 </plist>
